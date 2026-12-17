@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sigorta Poliçe ve Taksit Takip Uygulaması</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons (SVG tabanlı modern ikonlar) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Özel kaydırma çubuğu */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .tab-active {
+            color: #2563eb;
+            border-bottom: 2px solid #2563eb;
+            background-color: #eff6ff;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Bildirim (Toast) Kutusu -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+    <!-- Üst Menü (Header) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-4 gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-200">
+                        <i data-lucide="shield-check" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-900 leading-tight">Sigorta Takip</h1>
+                        <p class="text-xs text-slate-500 font-medium">Poliçe ve Taksit Yönetim Paneli</p>
+                    </div>
+                </div>
+                
+                <!-- Aksiyon Butonları -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="exportData()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors shadow-sm" title="Verileri JSON olarak yedekle">
+                        <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+                        <span class="hidden sm:inline">Dışa Aktar</span>
+                    </button>
+                    
+                    <label class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors shadow-sm cursor-pointer" title="Yedekten geri yükle">
+                        <i data-lucide="upload" class="w-4 h-4 text-slate-500"></i>
+                        <span class="hidden sm:inline">İçe Aktar</span>
+                        <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)">
+                    </label>
+
+                    <button onclick="openPolicyModal()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Yeni Poliçe Ekle</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Ana İçerik -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        
+        <!-- 1. Üst Özet Paneli (Dashboard Kartları) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Toplam Aktif Poliçe -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Aktif Poliçe</p>
+                    <h2 id="stat-active-policies" class="text-2xl font-bold text-slate-900 mt-1">0</h2>
+                    <p class="text-xs text-slate-500 mt-1">Kayıtlı toplam poliçe</p>
+                </div>
+                <div class="p-3 bg-blue-50 text-blue-600 rounded-xl">
+                    <i data-lucide="file-text" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Yaklaşan Ödemeler (7 Gün) -->
+            <div class="bg-white rounded-2xl p-5 border border-amber-200 shadow-sm flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-amber-600 uppercase tracking-wider">Yaklaşan Ödeme</p>
+                    <h2 id="stat-upcoming-count" class="text-2xl font-bold text-amber-700 mt-1">0</h2>
+                    <p class="text-xs text-amber-600/80 mt-1">Önümüzdeki 7 gün içinde</p>
+                </div>
+                <div class="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                    <i data-lucide="clock" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Gecikmiş Taksitler -->
+            <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-sm flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-rose-600 uppercase tracking-wider">Gecikmiş Taksit</p>
+                    <h2 id="stat-overdue-count" class="text-2xl font-bold text-rose-700 mt-1">0</h2>
+                    <p class="text-xs text-rose-600/80 mt-1">Vadesi geçmiş & ödenmemiş</p>
+                </div>
+                <div class="p-3 bg-rose-50 text-rose-600 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Bu Ay Ödenecek Toplam -->
+            <div class="bg-white rounded-2xl p-5 border border-emerald-200 shadow-sm flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">Bu Ay Ödenecek</p>
+                    <h2 id="stat-month-total" class="text-2xl font-bold text-emerald-700 mt-1">0,00 ₺</h2>
+                    <p id="stat-month-label" class="text-xs text-emerald-600/80 mt-1">Kalan taksit tutarı</p>
+                </div>
+                <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                    <i data-lucide="wallet" class="w-6 h-6"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Sekmeler ve Filtreleme Alanı -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Sekme Başlıkları -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 bg-slate-50/60 px-4 pt-3 sm:pt-0 gap-3">
+                <div class="flex space-x-1 overflow-x-auto">
+                    <button id="tab-btn-installments" onclick="switchTab('installments')" class="px-4 py-3 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap tab-active">
+                        <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+                        Taksit Takibi
+                    </button>
+                    <button id="tab-btn-policies" onclick="switchTab('policies')" class="px-4 py-3 text-sm font-semibold text-slate-600 hover:text-slate-900 rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap">
+                        <i data-lucide="layers" class="w-4 h-4"></i>
+                        Poliçelerim
+                    </button>
+                </div>
+
+                <!-- Filtreler -->
+                <div class="flex flex-wrap items-center gap-2 pb-3 sm:pb-0">
+                    <!-- Durum Filtresi (Sadece Taksit sekmesinde görünür) -->
+                    <select id="filter-status" onchange="renderApp()" class="text-xs sm:text-sm bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="all">Durum: Tümü</option>
+                        <option value="pending">Bekleyenler (Ödenmemiş)</option>
+                        <option value="overdue">Gecikenler</option>
+                        <option value="upcoming">Yaklaşanlar (7 Gün)</option>
+                        <option value="paid">Ödenenler</option>
+                    </select>
+
+                    <!-- Tür Filtresi -->
+                    <select id="filter-type" onchange="renderApp()" class="text-xs sm:text-sm bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="all">Tür: Tümü</option>
+                        <option value="Kasko">Kasko</option>
+                        <option value="Trafik">Trafik</option>
+                        <option value="DASK">DASK</option>
+                        <option value="Konut">Konut</option>
+                        <option value="Sağlık">Sağlık</option>
+                        <option value="Diğer">Diğer</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- İçerik Alanı: Taksitler Sekmesi -->
+            <div id="view-installments" class="p-4 sm:p-6">
+                <div id="installments-list" class="space-y-3">
+                    <!-- Dinamik olarak JS ile doldurulacak -->
+                </div>
+            </div>
+
+            <!-- İçerik Alanı: Poliçelerim Sekmesi -->
+            <div id="view-policies" class="p-4 sm:p-6 hidden">
+                <div id="policies-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Dinamik olarak JS ile doldurulacak -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Alt Bilgi -->
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>Verileriniz yalnızca tarayıcınızda (<code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code>) saklanır.</p>
+            <button onclick="confirmResetSampleData()" class="text-blue-600 hover:underline font-medium">Örnek verileri geri yükle</button>
+        </div>
+    </footer>
+
+    <!-- Poliçe Ekleme / Düzenleme Modalı -->
+    <div id="policy-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">Yeni Poliçe Ekle</h3>
+                <button onclick="closePolicyModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <form id="policy-form" onsubmit="savePolicy(event)" class="p-6 space-y-4">
+                <input type="hidden" id="policy-id">
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Sigorta Türü *</label>
+                        <select id="policy-type" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Kasko">Kasko</option>
+                            <option value="Trafik">Trafik</option>
+                            <option value="DASK">DASK</option>
+                            <option value="Konut">Konut</option>
+                            <option value="Sağlık">Sağlık</option>
+                            <option value="Diğer">Diğer</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Poliçe No (Opsiyonel)</label>
+                        <input type="text" id="policy-number" placeholder="Örn: 123456789" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Sigorta Şirketi / Açıklama *</label>
+                    <input type="text" id="policy-company" required placeholder="Örn: Anadolu Sigorta - 34 ABC 123" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Poliçe Başlangıç Tarihi *</label>
+                        <div class="relative flex items-center">
+                            <input type="text" id="policy-start-date" required placeholder="GG.AA.YYYY" maxlength="10" oninput="maskDateInput(this)" class="w-full pl-3 pr-10 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <button type="button" onclick="openNativePicker('policy-start-date-picker')" class="absolute right-2.5 text-slate-400 hover:text-blue-600" title="Takvimden seç">
+                                <i data-lucide="calendar" class="w-4 h-4"></i>
+                            </button>
+                            <input type="date" id="policy-start-date-picker" onchange="syncFromPicker('policy-start-date', this.value)" class="sr-only" tabindex="-1">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Poliçe Bitiş Tarihi *</label>
+                        <div class="relative flex items-center">
+                            <input type="text" id="policy-end-date" required placeholder="GG.AA.YYYY" maxlength="10" oninput="maskDateInput(this)" class="w-full pl-3 pr-10 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <button type="button" onclick="openNativePicker('policy-end-date-picker')" class="absolute right-2.5 text-slate-400 hover:text-blue-600" title="Takvimden seç">
+                                <i data-lucide="calendar" class="w-4 h-4"></i>
+                            </button>
+                            <input type="date" id="policy-end-date-picker" onchange="syncFromPicker('policy-end-date', this.value)" class="sr-only" tabindex="-1">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Toplam Tutar (TL) *</label>
+                    <input type="number" id="policy-amount" required min="1" step="0.01" placeholder="Örn: 12000" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Taksit Sayısı (1-12) *</label>
+                        <select id="policy-installments" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="1">1 (Peşin)</option>
+                            <option value="2">2 Taksit</option>
+                            <option value="3">3 Taksit</option>
+                            <option value="4">4 Taksit</option>
+                            <option value="5">5 Taksit</option>
+                            <option value="6" selected>6 Taksit</option>
+                            <option value="7">7 Taksit</option>
+                            <option value="8">8 Taksit</option>
+                            <option value="9">9 Taksit</option>
+                            <option value="10">10 Taksit</option>
+                            <option value="11">11 Taksit</option>
+                            <option value="12">12 Taksit</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">İlk Taksit Tarihi *</label>
+                        <div class="relative flex items-center">
+                            <input type="text" id="policy-first-date" required placeholder="GG.AA.YYYY" maxlength="10" oninput="maskDateInput(this)" class="w-full pl-3 pr-10 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <button type="button" onclick="openNativePicker('policy-first-date-picker')" class="absolute right-2.5 text-slate-400 hover:text-blue-600" title="Takvimden seç">
+                                <i data-lucide="calendar" class="w-4 h-4"></i>
+                            </button>
+                            <input type="date" id="policy-first-date-picker" onchange="syncFromPicker('policy-first-date', this.value)" class="sr-only" tabindex="-1">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="edit-warning" class="hidden p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+                    <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+                    <span>Tutar, taksit sayısı veya ilk taksit tarihini değiştirirseniz taksit planı yeniden oluşturulacaktır. Mevcut ödeme durumları korunmaya çalışılır.</span>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closePolicyModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
+                        İptal
+                    </button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
+                        Kaydet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Özel Onay Modalı (confirm() yerine) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="alert-circle" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-bold text-slate-900">Emin misiniz?</h3>
+            <p id="confirm-message" class="text-sm text-slate-600 mt-1 mb-5">Bu işlem geri alınamaz.</p>
+            <div class="flex items-center justify-center gap-2">
+                <button onclick="closeConfirmModal()" class="flex-1 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">Vazgeç</button>
+                <button id="confirm-action-btn" class="flex-1 px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition-colors">Onayla</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. SABİTLER VE DURUM YÖNETİMİ
+        // ==========================================
+        const STORAGE_KEY = 'sigorta_takip_policies_v1';
+        let policies = [];
+        // Para birimi formatlayıcı (Türk Lirası: 1.234,56 ₺)
+        const currencyFormatter = {
+            format: function(value) {
+                const num = Number(value) || 0;
+                const fixed = num.toFixed(2);
+                const [intPart, decPart] = fixed.split('.');
+                const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                return `${formattedInt},${decPart} ₺`;
+            }
+        };
+
+        // Bugünün tarihini saat bilgisi olmadan YYYY-MM-DD formatında al
+        function getTodayStr() {
+            const d = new Date();
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        // Tarihe gün ekle/çıkar (örnek veriler için)
+        function addDays(baseDateStr, days) {
+            const d = new Date(baseDateStr + 'T00:00:00');
+            d.setDate(d.getDate() + days);
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        // Tarihe ay ekle (taksit hesaplama için)
+        function addMonths(baseDateStr, months) {
+            const d = new Date(baseDateStr + 'T00:00:00');
+            const targetMonth = d.getMonth() + months;
+            d.setMonth(targetMonth);
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        // YYYY-MM-DD -> DD.MM.YYYY (Gün.Ay.Yıl)
+        function formatDateTR(dateStr) {
+            if (!dateStr) return '-';
+            const clean = String(dateStr).split('T')[0];
+            const parts = clean.split('-');
+            if (parts.length !== 3) return dateStr;
+            const day = String(parts[2]).padStart(2, '0');
+            const month = String(parts[1]).padStart(2, '0');
+            const year = parts[0];
+            return `${day}.${month}.${year}`;
+        }
+
+        // GG.AA.YYYY -> YYYY-MM-DD (Kayıt ve hesaplama için)
+        function parseDateTR(trStr) {
+            if (!trStr) return '';
+            const parts = String(trStr).trim().split('.');
+            if (parts.length !== 3) return null;
+            const day = parts[0].padStart(2, '0');
+            const month = parts[1].padStart(2, '0');
+            const year = parts[2];
+            if (year.length !== 4 || isNaN(Number(day)) || isNaN(Number(month)) || isNaN(Number(year))) return null;
+            const dNum = Number(day), mNum = Number(month), yNum = Number(year);
+            if (mNum < 1 || mNum > 12 || dNum < 1 || dNum > 31) return null;
+            return `${year}-${month}-${day}`;
+        }
+
+        // Input içine yazarken otomatik GG.AA.YYYY noktalarını ekle
+        function maskDateInput(el) {
+            let v = el.value.replace(/\D/g, '').slice(0, 8);
+            if (v.length >= 5) {
+                el.value = `${v.slice(0, 2)}.${v.slice(2, 4)}.${v.slice(4)}`;
+            } else if (v.length >= 3) {
+                el.value = `${v.slice(0, 2)}.${v.slice(2)}`;
+            } else {
+                el.value = v;
+            }
+            const iso = parseDateTR(el.value);
+            if (iso) {
+                const picker = document.getElementById(el.id + '-picker');
+                if (picker) picker.value = iso;
+            }
+        }
+
+        // Gizli takvim seçiciden gelen tarihi GG.AA.YYYY alanına yaz
+        function syncFromPicker(textInputId, isoValue) {
+            if (!isoValue) return;
+            document.getElementById(textInputId).value = formatDateTR(isoValue);
+        }
+
+        // Takvim ikonuna basınca tarayıcı takvimini aç
+        function openNativePicker(pickerId) {
+            const picker = document.getElementById(pickerId);
+            if (!picker) return;
+            if (typeof picker.showPicker === 'function') {
+                picker.showPicker();
+            } else {
+                picker.focus();
+                picker.click();
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(policies));
+            } catch (e) {
+                showToast('Veriler kaydedilirken bir hata oluştu!', 'error');
+            }
+        }
+
+        // ==========================================
+        // 3. ARAYÜZ VE HESAPLAMALAR
+        // ==========================================
+        function getInstallmentStatus(inst) {
+            if (inst.paid) return 'paid';
+            const diff = diffDaysFromToday(inst.dueDate);
+            if (diff < 0) return 'overdue';
+            if (diff <= 7) return 'upcoming';
+            return 'normal';
+        }
+
+        function getTypeBadgeColor(type) {
+            const map = {
+                'Kasko': 'bg-blue-100 text-blue-700',
+                'Trafik': 'bg-indigo-100 text-indigo-700',
+                'DASK': 'bg-amber-100 text-amber-800',
+                'Konut': 'bg-teal-100 text-teal-700',
+                'Sağlık': 'bg-rose-100 text-rose-700',
+                'Diğer': 'bg-slate-100 text-slate-700'
+            };
+            return map[type] || 'bg-slate-100 text-slate-700';
+        }
+
+        function renderStats() {
+            const activePolicies = policies.length;
+            let upcomingCount = 0;
+            let overdueCount = 0;
+            let thisMonthTotal = 0;
+
+            const today = new Date();
+            const currentYear = today.getFullYear();
+            const currentMonth = today.getMonth();
+
+            policies.forEach(p => {
+                p.installments.forEach(inst => {
+                    const status = getInstallmentStatus(inst);
+                    if (status === 'overdue') overdueCount++;
+                    if (status === 'upcoming') upcomingCount++;
+
+                    if (!inst.paid) {
+                        const d = new Date(inst.dueDate + 'T00:00:00');
+                        if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) {
+                            thisMonthTotal += inst.amount;
+                        }
+                    }
+                });
+            });
+
+            document.getElementById('stat-active-policies').textContent = activePolicies;
+            document.getElementById('stat-upcoming-count').textContent = upcomingCount;
+            document.getElementById('stat-overdue-count').textContent = overdueCount;
+            document.getElementById('stat-month-total').textContent = currencyFormatter.format(thisMonthTotal);
+            
+            const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+            document.getElementById('stat-month-label').textContent = `${monthNames[currentMonth]} ${currentYear} kalan ödeme`;
+        }
+
+        function renderInstallments() {
+            const container = document.getElementById('installments-list');
+            const statusFilter = document.getElementById('filter-status').value;
+            const typeFilter = document.getElementById('filter-type').value;
+
+            let allInstallments = [];
+            policies.forEach(p => {
+                if (typeFilter !== 'all' && p.type !== typeFilter) return;
+                p.installments.forEach(inst => {
+                    allInstallments.push({
+                        policyId: p.id,
+                        policyType: p.type,
+                        company: p.company,
+                        policyNo: p.policyNo,
+                        totalInstallments: p.installmentCount,
+                        ...inst,
+                        status: getInstallmentStatus(inst),
+                        diffDays: diffDaysFromToday(inst.dueDate)
+                    });
+                });
+            });
+
+            // Durum filtresi
+            if (statusFilter === 'pending') {
+                allInstallments = allInstallments.filter(i => !i.paid);
+            } else if (statusFilter !== 'all') {
+                allInstallments = allInstallments.filter(i => i.status === statusFilter);
+            }
+
+            // Sıralama: Önce ödenmemişler (tarihe göre yakın olan üstte), sonra ödenenler
+            allInstallments.sort((a, b) => {
+                if (a.paid !== b.paid) return a.paid ? 1 : -1;
+                return a.dueDate.localeCompare(b.dueDate);
+            });
+
+            if (allInstallments.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 text-slate-500">
+                        <i data-lucide="check-circle-2" class="w-12 h-12 mx-auto text-slate-300 mb-3"></i>
+                        <p class="font-medium text-slate-700">Görüntülenecek taksit bulunamadı</p>
+                        <p class="text-xs mt-1">Filtreleri değiştirebilir veya yeni bir poliçe ekleyebilirsiniz.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = allInstallments.map(item => {
+                let cardStyle = 'border-slate-200 bg-white hover:border-blue-300';
+                let badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">Bekliyor</span>`;
+                let dayInfo = `${item.diffDays} gün kaldı`;
+
+                if (item.status === 'overdue') {
+                    cardStyle = 'border-rose-300 bg-rose-50/40 hover:border-rose-400';
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700"><i data-lucide="alert-circle" class="w-3 h-3"></i> Gecikti (${Math.abs(item.diffDays)} gün)</span>`;
+                    dayInfo = `<span class="text-rose-600 font-semibold">${Math.abs(item.diffDays)} gün geçti</span>`;
+                } else if (item.status === 'upcoming') {
+                    cardStyle = 'border-amber-300 bg-amber-50/40 hover:border-amber-400';
+                    const txt = item.diffDays === 0 ? 'Bugün!' : `${item.diffDays} gün kaldı`;
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800"><i data-lucide="clock" class="w-3 h-3"></i> Yaklaşıyor (${txt})</span>`;
+                    dayInfo = `<span class="text-amber-700 font-semibold">${txt}</span>`;
+                } else if (item.status === 'paid') {
+                    cardStyle = 'border-slate-200 bg-slate-50/70 opacity-75';
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700"><i data-lucide="check" class="w-3 h-3"></i> Ödendi</span>`;
+                    dayInfo = `<span class="text-emerald-600">Tamamlandı</span>`;
+                }
+
+                const btnHtml = item.paid
+                    ? `<button onclick="togglePaid('${item.policyId}', '${item.id}')" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors flex items-center gap-1.5 whitespace-nowrap">
+                            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i> Geri Al
+                       </button>`
+                    : `<button onclick="togglePaid('${item.policyId}', '${item.id}')" class="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-1.5 whitespace-nowrap">
+                            <i data-lucide="check" class="w-3.5 h-3.5"></i> Ödendi İşaretle
+                       </button>`;
+
+                return `
+                    <div class="rounded-xl border p-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardStyle}">
+                        <div class="flex items-start gap-3">
+                            <div class="mt-0.5 hidden sm:flex w-10 h-10 rounded-lg bg-white border border-slate-200 items-center justify-center font-bold text-slate-600 text-xs shadow-sm">
+                                ${item.no}/${item.totalInstallments}
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${getTypeBadgeColor(item.policyType)}">${item.policyType}</span>
+                                    <span class="font-semibold text-slate-900 text-sm ${item.paid ? 'line-through text-slate-500' : ''}">${escapeHtml(item.company)}</span>
+                                    ${badgeHtml}
+                                </div>
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                                    <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400"></i> Vade: <strong>${formatDateTR(item.dueDate)}</strong> (${dayInfo})</span>
+                                    <span class="sm:hidden">Taksit: <strong>${item.no}/${item.totalInstallments}</strong></span>
+                                    ${item.policyNo ? `<span class="text-slate-400">Poliçe No: ${escapeHtml(item.policyNo)}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/70">
+                            <div class="text-left sm:text-right">
+                                <p class="text-xs text-slate-500">Taksit Tutarı</p>
+                                <p class="text-base font-bold ${item.paid ? 'text-slate-500 line-through' : 'text-slate-900'}">${currencyFormatter.format(item.amount)}</p>
+                            </div>
+                            ${btnHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderPolicies() {
+            const container = document.getElementById('policies-grid');
+            const typeFilter = document.getElementById('filter-type').value;
+
+            const filtered = policies.filter(p => typeFilter === 'all' || p.type === typeFilter);
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center py-12 text-slate-500">
+                        <i data-lucide="folder-open" class="w-12 h-12 mx-auto text-slate-300 mb-3"></i>
+                        <p class="font-medium text-slate-700">Kayıtlı poliçe bulunamadı</p>
+                        <p class="text-xs mt-1">Sağ üstteki "Yeni Poliçe Ekle" butonuna tıklayarak ekleyebilirsiniz.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(p => {
+                const paidCount = p.installments.filter(i => i.paid).length;
+                const progress = Math.round((paidCount / p.installmentCount) * 100);
+                const endDiff = diffDaysFromToday(p.endDate);
+                
+                let endWarning = `<span class="text-slate-600">${formatDateTR(p.endDate)}</span>`;
+                if (endDiff < 0) {
+                    endWarning = `<span class="text-rose-600 font-semibold">${formatDateTR(p.endDate)} (Süresi Doldu)</span>`;
+                } else if (endDiff <= 30) {
+                    endWarning = `<span class="text-amber-600 font-semibold">${formatDateTR(p.endDate)} (${endDiff} gün kaldı)</span>`;
+                }
+
+                return `
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between gap-4">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-2">
+                                <span class="px-2.5 py-0.5 rounded text-xs font-semibold ${getTypeBadgeColor(p.type)}">${p.type}</span>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="openPolicyModal('${p.id}')" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Düzenle">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="confirmDeletePolicy('${p.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="Sil">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <h3 class="font-bold text-slate-900 text-base leading-snug">${escapeHtml(p.company)}</h3>
+                            ${p.policyNo ? `<p class="text-xs text-slate-500 mt-0.5">Poliçe No: ${escapeHtml(p.policyNo)}</p>` : ''}
+
+                            <div class="mt-4 space-y-2 text-xs">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Toplam Tutar:</span>
+                                    <span class="font-bold text-slate-900">${currencyFormatter.format(p.totalAmount)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Başlangıç Tarihi:</span>
+                                    <span class="text-slate-600">${formatDateTR(p.startDate)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Bitiş Tarihi:</span>
+                                    ${endWarning}
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Ödeme Durumu:</span>
+                                    <span class="font-medium text-slate-700">${paidCount} / ${p.installmentCount} taksit ödendi</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- İlerleme Çubuğu -->
+                        <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                            <div class="flex justify-between text-[11px] font-medium text-slate-500">
+                                <span>Ödeme İlerlemesi</span>
+                                <span>%${progress}</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full ${progress === 100 ? 'bg-emerald-500' : 'bg-blue-600'} transition-all duration-300" style="width: ${progress}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderApp() {
+            renderStats();
+            renderInstallments();
+            renderPolicies();
+            safeCreateIcons();
+        }
+
+        function safeCreateIcons() {
+            if (typeof lucide !== 'undefined' && lucide && typeof lucide.createIcons === 'function') {
+                lucide.createIcons();
+            }
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            const instView = document.getElementById('view-installments');
+            const polView = document.getElementById('view-policies');
+            const instBtn = document.getElementById('tab-btn-installments');
+            const polBtn = document.getElementById('tab-btn-policies');
+            const statusFilter = document.getElementById('filter-status');
+
+            if (tab === 'installments') {
+                instView.classList.remove('hidden');
+                polView.classList.add('hidden');
+                instBtn.classList.add('tab-active');
+                instBtn.classList.remove('text-slate-600');
+                polBtn.classList.remove('tab-active');
+                polBtn.classList.add('text-slate-600');
+                statusFilter.classList.remove('hidden');
+            } else {
+                instView.classList.add('hidden');
+                polView.classList.remove('hidden');
+                polBtn.classList.add('tab-active');
+                polBtn.classList.remove('text-slate-600');
+                instBtn.classList.remove('tab-active');
+                instBtn.classList.add('text-slate-600');
+                statusFilter.classList.add('hidden');
+            }
+            safeCreateIcons();
+        }
+
+        // ==========================================
+        // 4. ETKİLEŞİMLER (EKLE / DÜZENLE / SİL / ÖDE)
+        // ==========================================
+        function togglePaid(policyId, instId) {
+            const policy = policies.find(p => p.id === policyId);
+            if (!policy) return;
+            const inst = policy.installments.find(i => i.id === instId);
+            if (!inst) return;
+
+            inst.paid = !inst.paid;
+            saveData();
+            renderApp();
+            showToast(inst.paid ? 'Taksit ödendi olarak işaretlendi.' : 'Taksit durumu geri alındı.', inst.paid ? 'success' : 'info');
+        }
+
+        function openPolicyModal(editId = null) {
+            const modal = document.getElementById('policy-modal');
+            const title = document.getElementById('modal-title');
+            const warning = document.getElementById('edit-warning');
+            const form = document.getElementById('policy-form');
+            form.reset();
+
+            if (editId) {
+                const p = policies.find(item => item.id === editId);
+                if (!p) return;
+                title.textContent = 'Poliçeyi Düzenle';
+                warning.classList.remove('hidden');
+                document.getElementById('policy-id').value = p.id;
+                document.getElementById('policy-type').value = p.type;
+                document.getElementById('policy-number').value = p.policyNo || '';
+                document.getElementById('policy-company').value = p.company;
+                document.getElementById('policy-start-date').value = p.startDate ? formatDateTR(p.startDate) : '';
+                document.getElementById('policy-start-date-picker').value = p.startDate || '';
+                document.getElementById('policy-end-date').value = formatDateTR(p.endDate);
+                document.getElementById('policy-end-date-picker').value = p.endDate;
+                document.getElementById('policy-amount').value = p.totalAmount;
+                document.getElementById('policy-installments').value = p.installmentCount;
+                document.getElementById('policy-first-date').value = formatDateTR(p.firstDate);
+                document.getElementById('policy-first-date-picker').value = p.firstDate;
+            } else {
+                title.textContent = 'Yeni Poliçe Ekle';
+                warning.classList.add('hidden');
+                const todayIso = getTodayStr();
+                const endIso = addDays(todayIso, 365);
+                document.getElementById('policy-id').value = '';
+                document.getElementById('policy-start-date').value = formatDateTR(todayIso);
+                document.getElementById('policy-start-date-picker').value = todayIso;
+                document.getElementById('policy-first-date').value = formatDateTR(todayIso);
+                document.getElementById('policy-first-date-picker').value = todayIso;
+                document.getElementById('policy-end-date').value = formatDateTR(endIso);
+                document.getElementById('policy-end-date-picker').value = endIso;
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            safeCreateIcons();
+        }
+
+        function closePolicyModal() {
+            const modal = document.getElementById('policy-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function savePolicy(e) {
+            e.preventDefault();
+            const id = document.getElementById('policy-id').value;
+            const type = document.getElementById('policy-type').value;
+            const policyNo = document.getElementById('policy-number').value.trim();
+            const company = document.getElementById('policy-company').value.trim();
+            const startDate = parseDateTR(document.getElementById('policy-start-date').value);
+            const endDate = parseDateTR(document.getElementById('policy-end-date').value);
+            const totalAmount = parseFloat(document.getElementById('policy-amount').value);
+            const installmentCount = parseInt(document.getElementById('policy-installments').value, 10);
+            const firstDate = parseDateTR(document.getElementById('policy-first-date').value);
+
+            if (!startDate || !endDate || !firstDate) {
+                showToast('Lütfen tarihleri GG.AA.YYYY formatında geçerli olarak girin.', 'error');
+                return;
+            }
+
+            if (id) {
+                // Düzenleme
+                const idx = policies.findIndex(p => p.id === id);
+                if (idx !== -1) {
+                    const old = policies[idx];
+                    const planChanged = old.totalAmount !== totalAmount || old.installmentCount !== installmentCount || old.firstDate !== firstDate;
+                    
+                    let newInstallments = old.installments;
+                    if (planChanged) {
+                        const paidMap = {};
+                        old.installments.forEach(i => {
+                            if (i.paid) paidMap[i.no] = true;
+                        });
+                        newInstallments = buildInstallments(totalAmount, installmentCount, firstDate, paidMap);
+                    }
+
+                    policies[idx] = {
+                        ...old,
+                        type,
+                        policyNo,
+                        company,
+                        startDate,
+                        endDate,
+                        totalAmount,
+                        installmentCount,
+                        firstDate,
+                        installments: newInstallments
+                    };
+                    showToast('Poliçe başarıyla güncellendi.', 'success');
+                }
+            } else {
+                // Yeni Ekleme
+                const newPolicy = {
+                    id: generateId(),
+                    type,
+                    policyNo,
+                    company,
+                    startDate,
+                    endDate,
+                    totalAmount,
+                    installmentCount,
+                    firstDate,
+                    installments: buildInstallments(totalAmount, installmentCount, firstDate)
+                };
+                policies.unshift(newPolicy);
+                showToast('Yeni poliçe ve taksit planı oluşturuldu.', 'success');
+            }
+
+            saveData();
+            closePolicyModal();
+            renderApp();
+        }
+
+        // Özel Onay Modalı Yardımcıları
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            safeCreateIcons();
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        document.getElementById('confirm-action-btn').addEventListener('click', () => {
+            if (confirmCallback) confirmCallback();
+            closeConfirmModal();
+        });
+
+        function confirmDeletePolicy(id) {
+            openConfirmModal(
+                'Poliçeyi Sil',
+                'Bu poliçeyi ve bağlı tüm taksit kayıtlarını silmek istediğinize emin misiniz?',
+                () => {
+                    policies = policies.filter(p => p.id !== id);
+                    saveData();
+                    renderApp();
+                    showToast('Poliçe silindi.', 'info');
+                }
+            );
+        }
+
+        function confirmResetSampleData() {
+            openConfirmModal(
+                'Örnek Verileri Yükle',
+                'Mevcut kayıtların üzerine örnek sigorta poliçeleri yüklenecek. Onaylıyor musunuz?',
+                () => {
+                    policies = createSampleData();
+                    saveData();
+                    renderApp();
+                    showToast('Örnek veriler başarıyla yüklendi.', 'success');
+                }
+            );
+        }
+
+        // ==========================================
+        // 5. JSON YEDEKLEME (DIŞA / İÇE AKTAR)
+        // ==========================================
+        function exportData() {
+            const dataStr = JSON.stringify(policies, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sigorta-takip-yedek-${getTodayStr()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Yedek dosyası indirildi.', 'success');
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!Array.isArray(imported)) {
+                        throw new Error('Geçersiz veri formatı');
+                    }
+                    policies = imported;
+                    saveData();
+                    renderApp();
+                    showToast('Yedek başarıyla geri yüklendi.', 'success');
+                } catch (err) {
+                    showToast('Geçersiz JSON dosyası! Lütfen doğru yedek dosyasını seçin.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ==========================================
+        // 6. YARDIMCI FONKSİYONLAR (TOAST & XSS)
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(8px)';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Başlat
+        window.onload = function() {
+            loadData();
+            renderApp();
+        };
+    </script>
+</body>
+</html>
